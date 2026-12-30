@@ -1,0 +1,28 @@
+name: Build SpoolStatus
+on: [push, workflow_dispatch]
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - {os: windows-latest, name: Windows}
+          - {os: macos-latest, name: Mac-AppleSilicon}
+          - {os: macos-15-intel, name: Mac-Intel}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: pip install pyinstaller pillow pypresence paho-mqtt
+      - if: runner.os == 'Windows'
+        run: pyinstaller --onefile --windowed --name SpoolStatus --icon spoolstatus_icon.png spool_status.py
+      - if: runner.os == 'macOS'
+        run: |
+          pyinstaller --windowed --name SpoolStatus --icon spoolstatus_icon.png spool_status.py
+          cd dist && ditto -c -k --keepParent SpoolStatus.app SpoolStatus.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SpoolStatus-${{ matrix.name }}
+          path: |
+            dist/*.exe
+            dist/*.zip
