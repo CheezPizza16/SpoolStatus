@@ -5,7 +5,8 @@ from pathlib import Path
 import paho.mqtt.client as mqtt
 from pypresence import ActivityType, Presence
 
-DISCORD_APP_ID = "1587127135246753965"   # fill in once, before building
+VERSION = "0.3"
+DISCORD_APP_ID = "1587127135246753965"
 CONFIG = Path.home() / ".spool_status.json"
 FIELDS = [("ip", "Printer IP"), ("code", "Access code"),
           ("serial", "Serial number"), ("link", "Model link (optional)")]
@@ -223,6 +224,8 @@ def main():
     tk.Label(page, bg=BG, fg=DIM, wraplength=300, font=("Helvetica", 11),
              text="Your printer details stay on this computer. Only your print "
                   "status and model link are sent to Discord.").pack(pady=(10, 0))
+
+    tk.Label(page, text=f"v{VERSION}", bg=BG, fg=DIM).pack()
 
     def choose(name):
         nonlocal model
