@@ -5,7 +5,7 @@ from pathlib import Path
 import paho.mqtt.client as mqtt
 from pypresence import ActivityType, Presence
 
-DISCORD_APP_ID = "YOUR_APPLICATION_ID"   # fill in once, before building
+DISCORD_APP_ID = "1587127135246753965"   # fill in once, before building
 CONFIG = Path.home() / ".spool_status.json"
 FIELDS = [("ip", "Printer IP"), ("code", "Access code"),
           ("serial", "Serial number"), ("link", "Model link (optional)")]
