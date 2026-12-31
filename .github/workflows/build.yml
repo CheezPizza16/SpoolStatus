@@ -21,7 +21,9 @@ jobs:
         with: {python-version: "3.12"}
       - run: pip install pyinstaller pillow pypresence paho-mqtt certifi
       - if: runner.os == 'Windows'
-        run: pyinstaller --onefile --windowed --name SpoolStatus --icon spoolstatus_icon.png spool_status.py
+        run: |
+          pyinstaller --onedir --windowed --name SpoolStatus --icon spoolstatus_icon.png spool_status.py
+          Compress-Archive -Path dist/SpoolStatus -DestinationPath dist/SpoolStatus.zip
       - if: runner.os == 'macOS'
         run: |
           pyinstaller --windowed --name SpoolStatus --icon spoolstatus_icon.png spool_status.py
@@ -30,5 +32,4 @@ jobs:
         with:
           name: SpoolStatus-v${{ env.VERSION }}-${{ matrix.name }}
           path: |
-            dist/*.exe
             dist/*.zip
