@@ -1,5 +1,8 @@
 name: Build SpoolStatus
-on: [push, workflow_dispatch]
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
 jobs:
   build:
     strategy:
@@ -16,7 +19,7 @@ jobs:
         run: echo "VERSION=$(grep -m1 '^VERSION' spool_status.py | cut -d'"' -f2)" >> "$GITHUB_ENV"
       - uses: actions/setup-python@v5
         with: {python-version: "3.12"}
-      - run: pip install pyinstaller pillow pypresence paho-mqtt
+      - run: pip install pyinstaller pillow pypresence paho-mqtt certifi
       - if: runner.os == 'Windows'
         run: pyinstaller --onefile --windowed --name SpoolStatus --icon spoolstatus_icon.png spool_status.py
       - if: runner.os == 'macOS'
