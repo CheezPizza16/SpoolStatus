@@ -7,7 +7,7 @@ import certifi
 import paho.mqtt.client as mqtt
 from pypresence import ActivityType, Presence
 
-VERSION = "0.5"
+VERSION = "0.6"
 REPO = "CheezPizza16/SpoolStatus"
 DISCORD_APP_ID = "1587127135246753965"
 CONFIG = Path.home() / ".spool_status.json"
@@ -126,8 +126,10 @@ def run(cfg, stop, say):
                 job = None
             elif name != job:
                 job, started = name, start_time(status)
-            shown = f"Bambu Lab {cfg['model']} on SpoolStatus"
+            shown = f"Bambu {cfg['model']} on SpoolStatus"
             info = activity(status, started, cfg["link"])
+            if cfg.get("hide") and info["details"].startswith("Printing"):
+                info["details"] = "Printing"
             info["buttons"] = info.get("buttons", []) + [
                 {"label": "Get SpoolStatus", "url": f"https://github.com/{REPO}"}]
             discord.update(activity_type=ActivityType.WATCHING, name=shown, **info)
@@ -245,11 +247,21 @@ def main():
         if key != "link":    # dots unless the mouse is over the box
             boxes[key].bind("<Enter>", lambda e: e.widget.config(show=""), add="+")
             boxes[key].bind("<Leave>", lambda e: e.widget.config(show="•"), add="+")
+    live = {}    # settings the running connection is using
+    hide = tk.BooleanVar(value=bool(saved.get("hide")))
+
+    def on_hide():
+        saved["hide"] = live["hide"] = hide.get()
+        CONFIG.write_text(json.dumps(saved))
+
+    tk.Checkbutton(page, text="Hide file name on Discord", variable=hide, command=on_hide,
+                   bg=BG, fg=TEXT, activebackground=BG, activeforeground=TEXT,
+                   selectcolor=BOX, highlightthickness=0).pack(anchor="w", pady=(8, 0))
     message = ["Stopped"]
     stop = None
 
     def toggle():
-        nonlocal stop
+        nonlocal stop, live
         if stop:
             stop.set()
             stop = None
@@ -258,6 +270,9 @@ def main():
             return
         cfg = {k: b.get().strip() for k, b in boxes.items()}
         cfg["model"] = model
+        cfg["hide"] = hide.get()
+        live = cfg
+        saved.update(cfg)
         if not all(cfg[k] for k in ("ip", "code", "serial")):
             message[0] = "Fill in the IP, access code and serial"
             return
