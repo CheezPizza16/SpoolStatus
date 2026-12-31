@@ -5,17 +5,29 @@ from pathlib import Path
 import paho.mqtt.client as mqtt
 from pypresence import ActivityType, Presence
 
-DISCORD_APP_ID = "1587127135246753965"   # fill in once, before building
+DISCORD_APP_ID = "YOUR_APPLICATION_ID"   # fill in once, before building
 CONFIG = Path.home() / ".spool_status.json"
-FIELDS = [("printer", "Printer name (optional)"), ("ip", "Printer IP"), ("code", "Access code"),
+FIELDS = [("ip", "Printer IP"), ("code", "Access code"),
           ("serial", "Serial number"), ("link", "Model link (optional)")]
-HINTS = {
-    "printer": 'Shown as "Watching <name> on SpoolStatus", e.g. X2D',
-    "ip": "On the printer screen, in the network settings",
-    "code": "On the printer screen, in the network or LAN Only settings",
-    "serial": "On the printer screen, in the device or firmware info",
-    "link": "Paste the web address of the model you're printing",
-}
+MODELS = ["X2D", "X1", "X1C", "X1E", "H2S", "H2D", "H2D Pro", "H2C", "H3C",
+          "P1P", "P1S", "P2S", "P3C", "A1 mini", "A1", "A2L"]
+
+
+def hints(model):
+    """Where to find each value on this printer's screen."""
+    net = "Settings → WLAN" if model in ("P1P", "P1S") else "Settings → LAN Only"
+    if model in ("X1", "X1C", "X1E"):
+        net += " (older firmware: General → Network)"
+    device = "Device" if model in ("P1P", "P1S", "A1", "A1 mini", "A2L") else "Device and Serial Number"
+    keep = "" if model in ("P1P", "P1S") else ". You don't need to turn LAN Only on"
+    return {
+        "ip": net + keep,
+        "code": net + keep,
+        "serial": "Settings → " + device,
+        "link": "Paste the web address of the model you're printing",
+    }
+
+
 BG, BOX, TEXT, DIM, GREEN = "#1e1f26", "#2b2d37", "#f4f4f5", "#9ca3af", "#4ade80"
 STAGES = {
     1: "Leveling the bed", 2: "Heating the bed", 3: "Vibration compensation",
@@ -110,7 +122,7 @@ def run(cfg, stop, say):
                 job = None
             elif name != job:
                 job, started = name, start_time(status)
-            shown = f"{cfg['printer']} on SpoolStatus" if cfg.get("printer") else None
+            shown = f"{cfg['model']} on SpoolStatus"
             discord.update(activity_type=ActivityType.WATCHING, name=shown,
                            **activity(status, started, cfg["link"]))
             say("Showing on Discord")
@@ -126,7 +138,7 @@ def run(cfg, stop, say):
             pass
 
 
-def add_hint(widget, text):
+def add_hint(widget, get_text):
     tip = None
 
     def show(event):
@@ -135,7 +147,7 @@ def add_hint(widget, text):
         tip = tk.Toplevel(widget)
         tip.wm_overrideredirect(True)
         tip.wm_geometry(f"+{event.x_root + 14}+{event.y_root + 16}")
-        tk.Label(tip, text=text, bg="#f4f4f5", fg="#111111", padx=8, pady=4,
+        tk.Label(tip, text=get_text(), bg="#f4f4f5", fg="#111111", padx=8, pady=4,
                  wraplength=260, justify="left").pack()
 
     def hide(event=None):
@@ -158,20 +170,23 @@ def main():
         saved = json.loads(CONFIG.read_text())
     except (OSError, ValueError):
         saved = {}
-    tk.Label(root, text="SpoolStatus", bg=BG, fg=TEXT,
+    model = saved.get("model") if saved.get("model") in MODELS else None
+    page = tk.Frame(root, bg=BG)
+    picker = tk.Frame(root, bg=BG)
+    tk.Label(page, text="SpoolStatus", bg=BG, fg=TEXT,
              font=("Helvetica", 22, "bold")).pack(anchor="w")
-    tk.Label(root, text="Your print, on Discord. Hover over a box for help.",
+    tk.Label(page, text="Your print, on Discord. Hover over a box for help.",
              bg=BG, fg=DIM).pack(anchor="w", pady=(0, 8))
     boxes = {}
     for key, label in FIELDS:
-        tk.Label(root, text=label, bg=BG, fg=DIM).pack(anchor="w", pady=(6, 2))
-        boxes[key] = tk.Entry(root, width=34, show="•" if key == "code" else "",
+        tk.Label(page, text=label, bg=BG, fg=DIM).pack(anchor="w", pady=(6, 2))
+        boxes[key] = tk.Entry(page, width=34, show="•" if key == "code" else "",
                               bg=BOX, fg=TEXT, insertbackground=TEXT, relief="flat",
                               highlightthickness=1, highlightbackground=BOX,
                               highlightcolor=GREEN)
         boxes[key].insert(0, saved.get(key, ""))
         boxes[key].pack(fill="x", ipady=5)
-        add_hint(boxes[key], HINTS[key])
+        add_hint(boxes[key], lambda k=key: hints(model)[k])
     message = ["Stopped"]
     stop = None
 
@@ -184,6 +199,7 @@ def main():
             message[0] = "Stopped"
             return
         cfg = {k: b.get().strip() for k, b in boxes.items()}
+        cfg["model"] = model
         if not all(cfg[k] for k in ("ip", "code", "serial")):
             message[0] = "Fill in the IP, access code and serial"
             return
@@ -198,15 +214,44 @@ def main():
 
         threading.Thread(target=run, args=(cfg, mine, say), daemon=True).start()
 
-    button = tk.Label(root, text="Start", bg=GREEN, fg="#111111", pady=8,
+    button = tk.Label(page, text="Start", bg=GREEN, fg="#111111", pady=8,
                       cursor="hand2", font=("Helvetica", 14, "bold"))
     button.bind("<Button-1>", lambda event: toggle())
     button.pack(fill="x", pady=(16, 6))
-    label = tk.Label(root, wraplength=300, bg=BG, fg=TEXT)
+    label = tk.Label(page, wraplength=300, bg=BG, fg=TEXT)
     label.pack()
-    tk.Label(root, bg=BG, fg=DIM, wraplength=300, font=("Helvetica", 11),
+    tk.Label(page, bg=BG, fg=DIM, wraplength=300, font=("Helvetica", 11),
              text="Your printer details stay on this computer. Only your print "
                   "status and model link are sent to Discord.").pack(pady=(10, 0))
+
+    def choose(name):
+        nonlocal model
+        model = name
+        saved.update({k: b.get().strip() for k, b in boxes.items()}, model=name)
+        CONFIG.write_text(json.dumps(saved))
+        change.config(text=f"Printer: {name}  (change)")
+        picker.pack_forget()
+        page.pack()
+
+    def show_picker(event=None):
+        if stop:
+            toggle()    # stop before switching printers
+        page.pack_forget()
+        picker.pack()
+
+    change = tk.Label(page, bg=BG, fg=GREEN, cursor="hand2")
+    change.bind("<Button-1>", show_picker)
+    change.pack(pady=(8, 0))
+    tk.Label(picker, text="Which printer do you have?", bg=BG, fg=TEXT,
+             font=("Helvetica", 16, "bold")).grid(row=0, column=0, columnspan=3, pady=(0, 10))
+    for i, name in enumerate(MODELS):
+        b = tk.Label(picker, text=name, bg=BOX, fg=TEXT, width=10, pady=10, cursor="hand2")
+        b.bind("<Button-1>", lambda event, n=name: choose(n))
+        b.grid(row=1 + i // 3, column=i % 3, padx=3, pady=3)
+    if model:
+        choose(model)
+    else:
+        show_picker()
 
     def refresh():
         label.config(text=message[0])
