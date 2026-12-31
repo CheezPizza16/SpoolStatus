@@ -7,8 +7,16 @@ from pypresence import ActivityType, Presence
 
 DISCORD_APP_ID = "1587127135246753965"   # fill in once, before building
 CONFIG = Path.home() / ".spool_status.json"
-FIELDS = [("ip", "Printer IP"), ("code", "Access code"),
+FIELDS = [("printer", "Printer name (optional)"), ("ip", "Printer IP"), ("code", "Access code"),
           ("serial", "Serial number"), ("link", "Model link (optional)")]
+HINTS = {
+    "printer": 'Shown as "Watching <name> on SpoolStatus", e.g. X2D',
+    "ip": "On the printer screen, in the network settings",
+    "code": "On the printer screen, in the network or LAN Only settings",
+    "serial": "On the printer screen, in the device or firmware info",
+    "link": "Paste the web address of the model you're printing",
+}
+BG, BOX, TEXT, DIM, GREEN = "#1e1f26", "#2b2d37", "#f4f4f5", "#9ca3af", "#4ade80"
 STAGES = {
     1: "Leveling the bed", 2: "Heating the bed", 3: "Vibration compensation",
     4: "Changing filament", 5: "Paused", 6: "Out of filament",
@@ -102,7 +110,8 @@ def run(cfg, stop, say):
                 job = None
             elif name != job:
                 job, started = name, start_time(status)
-            discord.update(activity_type=ActivityType.WATCHING,
+            shown = f"{cfg['printer']} on SpoolStatus" if cfg.get("printer") else None
+            discord.update(activity_type=ActivityType.WATCHING, name=shown,
                            **activity(status, started, cfg["link"]))
             say("Showing on Discord")
         except Exception as e:
@@ -117,20 +126,52 @@ def run(cfg, stop, say):
             pass
 
 
+def add_hint(widget, text):
+    tip = None
+
+    def show(event):
+        nonlocal tip
+        hide()
+        tip = tk.Toplevel(widget)
+        tip.wm_overrideredirect(True)
+        tip.wm_geometry(f"+{event.x_root + 14}+{event.y_root + 16}")
+        tk.Label(tip, text=text, bg="#f4f4f5", fg="#111111", padx=8, pady=4,
+                 wraplength=260, justify="left").pack()
+
+    def hide(event=None):
+        nonlocal tip
+        if tip:
+            tip.destroy()
+            tip = None
+
+    widget.bind("<Enter>", show)
+    widget.bind("<Leave>", hide)
+    widget.bind("<Key>", hide)
+
+
 def main():
     root = tk.Tk()
     root.title("SpoolStatus")
     root.resizable(False, False)
+    root.configure(bg=BG, padx=22, pady=16)
     try:
         saved = json.loads(CONFIG.read_text())
     except (OSError, ValueError):
         saved = {}
+    tk.Label(root, text="SpoolStatus", bg=BG, fg=TEXT,
+             font=("Helvetica", 22, "bold")).pack(anchor="w")
+    tk.Label(root, text="Your print, on Discord. Hover over a box for help.",
+             bg=BG, fg=DIM).pack(anchor="w", pady=(0, 8))
     boxes = {}
-    for row, (key, label) in enumerate(FIELDS):
-        tk.Label(root, text=label).grid(row=row, column=0, sticky="w", padx=10, pady=4)
-        boxes[key] = tk.Entry(root, width=34, show="•" if key == "code" else "")
+    for key, label in FIELDS:
+        tk.Label(root, text=label, bg=BG, fg=DIM).pack(anchor="w", pady=(6, 2))
+        boxes[key] = tk.Entry(root, width=34, show="•" if key == "code" else "",
+                              bg=BOX, fg=TEXT, insertbackground=TEXT, relief="flat",
+                              highlightthickness=1, highlightbackground=BOX,
+                              highlightcolor=GREEN)
         boxes[key].insert(0, saved.get(key, ""))
-        boxes[key].grid(row=row, column=1, padx=10, pady=4)
+        boxes[key].pack(fill="x", ipady=5)
+        add_hint(boxes[key], HINTS[key])
     message = ["Stopped"]
     stop = None
 
@@ -157,10 +198,15 @@ def main():
 
         threading.Thread(target=run, args=(cfg, mine, say), daemon=True).start()
 
-    button = tk.Button(root, text="Start", width=12, command=toggle)
-    button.grid(row=len(FIELDS), column=0, columnspan=2, pady=6)
-    label = tk.Label(root, wraplength=360)
-    label.grid(row=len(FIELDS) + 1, column=0, columnspan=2, pady=(0, 8))
+    button = tk.Label(root, text="Start", bg=GREEN, fg="#111111", pady=8,
+                      cursor="hand2", font=("Helvetica", 14, "bold"))
+    button.bind("<Button-1>", lambda event: toggle())
+    button.pack(fill="x", pady=(16, 6))
+    label = tk.Label(root, wraplength=300, bg=BG, fg=TEXT)
+    label.pack()
+    tk.Label(root, bg=BG, fg=DIM, wraplength=300, font=("Helvetica", 11),
+             text="Your printer details stay on this computer. Only your print "
+                  "status and model link are sent to Discord.").pack(pady=(10, 0))
 
     def refresh():
         label.config(text=message[0])
