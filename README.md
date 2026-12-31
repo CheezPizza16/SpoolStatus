@@ -35,16 +35,3 @@ This is a fan made app, it is unofficial and not endorsed by Bambu Lab. Currentl
 ## AI Disclaimer
 
 This project is coded and maintained by AI—expect the occasional quirk, and feel free to open an issue if something breaks.
-
-
-## 💡 Usage
-
-
-
-### Basic Usage
-```bash
-# Start the rich presence
-cd ~\SpoolStatus-v0.5-Windows\SpoolStatus.exe
-
-```
-
