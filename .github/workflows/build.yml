@@ -11,6 +11,9 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+      - name: Read the version
+        shell: bash
+        run: echo "VERSION=$(grep -m1 '^VERSION' spool_status.py | cut -d'"' -f2)" >> "$GITHUB_ENV"
       - uses: actions/setup-python@v5
         with: {python-version: "3.12"}
       - run: pip install pyinstaller pillow pypresence paho-mqtt
@@ -22,7 +25,7 @@ jobs:
           cd dist && ditto -c -k --keepParent SpoolStatus.app SpoolStatus.zip
       - uses: actions/upload-artifact@v4
         with:
-          name: SpoolStatus-${{ matrix.name }}
+          name: SpoolStatus-v${{ env.VERSION }}-${{ matrix.name }}
           path: |
             dist/*.exe
             dist/*.zip
