@@ -7,7 +7,7 @@ import certifi
 import paho.mqtt.client as mqtt
 from pypresence import ActivityType, Presence
 
-VERSION = "0.4"
+VERSION = "0.5"
 REPO = "CheezPizza16/SpoolStatus"
 DISCORD_APP_ID = "1587127135246753965"
 CONFIG = Path.home() / ".spool_status.json"
@@ -127,8 +127,10 @@ def run(cfg, stop, say):
             elif name != job:
                 job, started = name, start_time(status)
             shown = f"Bambu Lab {cfg['model']} on SpoolStatus"
-            discord.update(activity_type=ActivityType.WATCHING, name=shown,
-                           **activity(status, started, cfg["link"]))
+            info = activity(status, started, cfg["link"])
+            info["buttons"] = info.get("buttons", []) + [
+                {"label": "Get SpoolStatus", "url": f"https://github.com/{REPO}"}]
+            discord.update(activity_type=ActivityType.WATCHING, name=shown, **info)
             say("Showing on Discord")
         except Exception as e:
             say(f"Discord problem, retrying: {e}")
@@ -157,6 +159,38 @@ def newer_release():
 
     tag = data["tag_name"]
     return (tag, data["html_url"]) if numbers(tag) > numbers(VERSION) else None
+
+
+def round_rect(canvas, w, h, r, **style):
+    points = [r, 1, r, 1, w - r, 1, w - r, 1, w - 1, 1, w - 1, r, w - 1, r,
+              w - 1, h - r, w - 1, h - r, w - 1, h - 1, w - r, h - 1, w - r, h - 1,
+              r, h - 1, r, h - 1, 1, h - 1, 1, h - r, 1, h - r, 1, r, 1, r, 1, 1]
+    return canvas.create_polygon(points, smooth=True, **style)
+
+
+class RoundButton(tk.Canvas):
+    def __init__(self, parent, text, w, h, fill, colour, command,
+                 font=("Helvetica", 13)):
+        super().__init__(parent, width=w, height=h, bg=BG, highlightthickness=0,
+                         cursor="hand2")
+        round_rect(self, w, h, 18, fill=fill)
+        self.words = self.create_text(w // 2, h // 2, text=text, fill=colour, font=font)
+        self.bind("<Button-1>", lambda event: command())
+
+    def config(self, text):
+        self.itemconfig(self.words, text=text)
+
+
+def round_entry(parent, **options):
+    """A text box sitting on a rounded background that lights up when in use."""
+    frame = tk.Canvas(parent, width=300, height=34, bg=BG, highlightthickness=0)
+    shape = round_rect(frame, 300, 34, 17, fill=BOX, outline=BOX)
+    entry = tk.Entry(frame, bg=BOX, fg=TEXT, insertbackground=TEXT, relief="flat",
+                     bd=0, highlightthickness=0, **options)
+    frame.create_window(150, 17, window=entry, width=276)
+    entry.bind("<FocusIn>", lambda e: frame.itemconfig(shape, outline=GREEN))
+    entry.bind("<FocusOut>", lambda e: frame.itemconfig(shape, outline=BOX))
+    return frame, entry
 
 
 def add_hint(widget, get_text):
@@ -200,16 +234,13 @@ def main():
     title.image = logo    # keep a reference so it isn't thrown away
     title.pack(anchor="w", pady=(0, 4))
     tk.Label(page, text="Your print, on Discord. Hover over a box for help.",
-             bg=BG, fg=DIM).pack(anchor="w", pady=(0, 8))
+             bg=BG, fg=DIM, wraplength=300, justify="left").pack(anchor="w", pady=(0, 8))
     boxes = {}
     for key, label in FIELDS:
         tk.Label(page, text=label, bg=BG, fg=DIM).pack(anchor="w", pady=(6, 2))
-        boxes[key] = tk.Entry(page, width=34, show="" if key == "link" else "•",
-                              bg=BOX, fg=TEXT, insertbackground=TEXT, relief="flat",
-                              highlightthickness=1, highlightbackground=BOX,
-                              highlightcolor=GREEN)
+        frame, boxes[key] = round_entry(page, show="" if key == "link" else "•")
         boxes[key].insert(0, saved.get(key, ""))
-        boxes[key].pack(fill="x", ipady=5)
+        frame.pack()
         add_hint(boxes[key], lambda k=key: hints(model)[k])
         if key != "link":    # dots unless the mouse is over the box
             boxes[key].bind("<Enter>", lambda e: e.widget.config(show=""), add="+")
@@ -244,10 +275,9 @@ def main():
     tk.Label(page, text="Keep this app open, or your Discord status will stop updating.",
              bg=BG, fg=DIM, wraplength=300).pack(pady=(14, 0))
 
-    button = tk.Label(page, text="Start", bg=GREEN, fg="#111111", pady=8,
-                      cursor="hand2", font=("Helvetica", 14, "bold"))
-    button.bind("<Button-1>", lambda event: toggle())
-    button.pack(fill="x", pady=(6, 6))
+    button = RoundButton(page, "Start", 300, 40, GREEN, "#111111", toggle,
+                         font=("Helvetica", 14, "bold"))
+    button.pack(pady=(6, 6))
     label = tk.Label(page, wraplength=300, bg=BG, fg=TEXT)
     label.pack()
     tk.Label(page, bg=BG, fg=DIM, wraplength=300, font=("Helvetica", 11),
@@ -300,8 +330,7 @@ def main():
     tk.Label(picker, text="Which printer do you have?", bg=BG, fg=TEXT,
              font=("Helvetica", 16, "bold")).grid(row=0, column=0, columnspan=3, pady=(0, 10))
     for i, name in enumerate(MODELS):
-        b = tk.Label(picker, text=name, bg=BOX, fg=TEXT, width=10, pady=10, cursor="hand2")
-        b.bind("<Button-1>", lambda event, n=name: choose(n))
+        b = RoundButton(picker, name, 96, 40, BOX, TEXT, lambda n=name: choose(n))
         b.grid(row=1 + i // 3, column=i % 3, padx=3, pady=3)
     if model:
         choose(model)
