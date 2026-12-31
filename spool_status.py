@@ -7,7 +7,7 @@ import certifi
 import paho.mqtt.client as mqtt
 from pypresence import ActivityType, Presence
 
-VERSION = "0.6"
+VERSION = "0.7"
 REPO = "CheezPizza16/SpoolStatus"
 DISCORD_APP_ID = "1587127135246753965"
 CONFIG = Path.home() / ".spool_status.json"
